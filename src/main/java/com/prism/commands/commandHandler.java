@@ -1,29 +1,28 @@
 package com.prism.commands;
 
 import com.prism.LdapConnection.LdapManager;
+import com.prism.SQLite.DatabaseHandler;
 import com.prism.Utils.InviteRoleTracker;
 import com.prism.Utils.StandardLogger;
 import com.prism.VariColour;
 import com.prism.config.depthsConfig;
-import lombok.val;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.User;
-import net.dv8tion.jda.api.entities.UserSnowflake;
 import net.dv8tion.jda.api.events.interaction.ModalInteractionEvent;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 import net.dv8tion.jda.api.interactions.commands.DefaultMemberPermissions;
+import net.dv8tion.jda.api.interactions.commands.OptionType;
 import net.dv8tion.jda.api.interactions.commands.SlashCommandInteraction;
 import net.dv8tion.jda.api.interactions.commands.build.Commands;
 import net.dv8tion.jda.api.interactions.components.text.TextInput;
 import net.dv8tion.jda.api.interactions.components.text.TextInputStyle;
 import net.dv8tion.jda.api.interactions.modals.Modal;
-import net.dv8tion.jda.api.utils.data.DataObject;
-import net.dv8tion.jda.internal.entities.EntityBuilder;
 
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
-import java.util.Random;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -50,16 +49,18 @@ public class commandHandler extends ListenerAdapter {
                 
                 Commands.slash("help", "Get help with using the bot."),
                 
-                Commands.slash("addfriendaccount", "Add a friend's account to the media server.")
+                Commands.slash("add-friend-account", "Add a friend's account to the media server.")
+                        .addOption(OptionType.INTEGER, "max_age", "The maximum age of the invite in seconds (default: 3600)", true)
                         .setDefaultPermissions(DefaultMemberPermissions.DISABLED),
                 
-                Commands.slash("removefriendaccount", "Remove a friend's account from the media server.")
+                Commands.slash("remove-friend-account", "Remove a friend's account from the media server.")
+                        .addOption(OptionType.USER, "friend", "The friend to remove", true)
                         .setDefaultPermissions(DefaultMemberPermissions.DISABLED),
                 
-                Commands.slash("listfriendaccounts", "List all friend accounts on the media server.")
+                Commands.slash("list-friend-accounts", "List all friend accounts on the media server.")
                         .setDefaultPermissions(DefaultMemberPermissions.DISABLED),
                 
-                Commands.slash("updatePassword", "Update your password for the media server.")
+                Commands.slash("update-password", "Update your password for the media server.")
                         .setDefaultPermissions(DefaultMemberPermissions.DISABLED),
                 
                 Commands.slash("create-ticket", "Create a support ticket.")
@@ -86,19 +87,23 @@ public class commandHandler extends ListenerAdapter {
                 help(event);
                 break;
             }
-            case "addfriendaccount": {
+            case "add-friend-account": {
                 addfriendaccount(event);
                 break;
             }
-            case "removefriendaccount": {
-                removefriendaccount(event);
+            case "remove-friend-account": {
+                try {
+                    removefriendaccount(event);
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
                 break;
             }
-            case "listfriendaccounts": {
+            case "list-friend-accounts": {
                 listfriendaccounts(event);
                 break;
             }
-            case "updatePassword": {
+            case "update-password": {
                 updatePassword(event);
                 break;
             }
@@ -136,53 +141,73 @@ public class commandHandler extends ListenerAdapter {
     }
     
     private static void addfriendaccount(SlashCommandInteractionEvent event) {
-        TextInput usernameInput = TextInput.create("username", "Username", TextInputStyle.SHORT)
-                .setPlaceholder("Enter the friend's username")
-                .setMinLength(1)
-                .setMaxLength(32)
-                .setRequired(true)
-                .build();
+        int initUses = 0; // Default max uses of 0
+        long roleId = getRoleForUserInvite(event.getUser().getIdLong());
         
-        TextInput maxAgeInput = TextInput.create("max_age", "Max Age", TextInputStyle.SHORT)
-                .setPlaceholder("Enter the maximum age of the invite in seconds (default: 3600)")
-                .setMinLength(1)
-                .setMaxLength(10)
-                .setRequired(false)
-                .build();
+        if (roleId == 1532818126947745883L) { // T4 sub
+            initUses = 6; // Limit to 6 use for T4 subs
+            LOGGER.log("User %s is a T4 sub, setting initial uses to %d", event.getUser().getAsTag(), initUses);
+        } else if (roleId == 1532818056059814199L) { // T3 sub
+            initUses = 2; // Limit to 2 uses for T3 subs
+            LOGGER.log("User %s is a T3 sub, setting initial uses to %d", event.getUser().getAsTag(), initUses);
+        }
         
-//        TextInput maxUseInput = TextInput.create("max_uses", "Max Uses", TextInputStyle.SHORT)
-//                .setPlaceholder("Enter the maximum number of uses for the invite (default: 1, over amount will default to your max")
-//                .setMinLength(1)
-//                .setMaxLength(5)
-//                .setRequired(false)
-//                .build();
-        
-        Modal modal = Modal.create("addfriendaccount", "Add Friend Account")
-                .addActionRow(usernameInput)
-                .addActionRow(maxAgeInput)
-//                .addActionRow(maxUseInput)
-                .build();
-        
-        event.replyModal(modal).queue();
+        int finalInitUses = initUses;
+        event.getGuild().getDefaultChannel().asTextChannel().createInvite()
+                .setMaxUses(initUses)
+                .setMaxAge(event.getOption("max_age") != null ? Objects.requireNonNull(event.getOption("max_age")).getAsInt() : 3600) // Default to 1 hour if not specified
+                .setTemporary(false)
+                .setUnique(true)
+                .queue(invite -> {
+                    String inviteLink = invite.getUrl();
+                    event.reply(String.format("Invite your friend(s) with the following link: %s", inviteLink)).setEphemeral(true).queue();
+                    new InviteRoleTracker().registerConnectedInvite(event.getUser(), invite.getCode(), finalInitUses, roleId);
+                });
     }
     
-    private static void removefriendaccount(SlashCommandInteractionEvent event) {
-        TextInput usernameInput = TextInput.create("username", "Username", TextInputStyle.SHORT)
-                .setPlaceholder("Enter the friend's username")
-                .setMinLength(1)
-                .setMaxLength(32)
-                .setRequired(true)
-                .build();
+    private static void removefriendaccount(SlashCommandInteractionEvent event) throws Exception {
+        String friendUsername = Objects.requireNonNull(event.getOption("friend")).getAsUser().getAsTag();
+        LOGGER.debug("Friend username: %s", friendUsername);
         
-        Modal modal = Modal.create("removefriendaccount", "Remove Friend Account")
-                .addActionRow(usernameInput)
-                .build();
+        Member member = Objects.requireNonNull(Objects.requireNonNull(event.getGuild()).getMemberByTag(friendUsername.trim()));
+        LOGGER.debug("Member found: %s", member);
         
-        event.replyModal(modal).queue();
+        Long id = member.getIdLong();
+        LOGGER.debug("Member ID: %d", id);
+        
+        // Gets if the user CAN remove the friend account.
+        String sql = "SELECT * FROM UserInvitedFriendList WHERE InviterID = " + event.getUser().getIdLong() + " AND FriendID = '" + id + "'";
+        
+        if (!DatabaseHandler.INSTANCE.executeQuerySQL(sql).isEmpty()) {
+            LOGGER.log("User %s is removing friend account: %s", event.getUser().getAsTag(), friendUsername);
+//            LdapManager.deleteLdapUser(friendUsername);
+            member = event.getGuild().getMemberByTag(friendUsername);
+            if (member != null) {
+                Guild guild = event.getGuild();
+                User user = member.getUser();
+                user.openPrivateChannel().queue(
+                        privateChannel -> {
+                            privateChannel.sendMessage(String.format("Your JellyFin account has been removed by: %s\n You will no longer be able to sign in.\nTo regain access you will either need to purchase an account, or be invited again.\nTo purchase an account, you may do so here: https://buymeacoffee.com/prism182/membership\nAll levels will have access to the server.", event.getUser().getAsTag())).queue();
+                        }
+                );
+                guild.getMember(member).kick().reason("Friend account removed by " + event.getUser().getAsTag()).queueAfter(1, TimeUnit.SECONDS);
+            }
+            event.reply("Friend account '" + friendUsername + "' has been removed.").setEphemeral(true).queue();
+        }
+        else {
+            event.reply("You do not have permission to remove this friend account.").setEphemeral(true).queue();
+        }
     }
     
     private static void listfriendaccounts(SlashCommandInteractionEvent event) {
-        event.reply("This command is not yet implemented.").queue();
+        String sql = "SELECT * FROM UserInvitedFriendList WHERE InviterID = " + event.getUser().getIdLong();
+        List<String> friendNames = new java.util.ArrayList<>();
+        List<Map<String, Object>> results = DatabaseHandler.INSTANCE.executeQuerySQL(sql);
+        for (Map<String, Object> result : results) {
+            String friendName = (String) result.get("Friend");
+            friendNames.add(friendName);
+        }
+        event.reply("Friend accounts: " + friendNames).setEphemeral(true).queue();
     }
     
     private static void updatePassword(SlashCommandInteractionEvent event) {
@@ -227,20 +252,6 @@ public class commandHandler extends ListenerAdapter {
     public void onModalInteraction(ModalInteractionEvent event) {
         String modalId = event.getModalId();
         switch (modalId) {
-            case "addfriendaccount": {
-                // Handle the add friend account modal submission
-                handleAddFriendAccountModal(event);
-                break;
-            }
-            case "removefriendaccount": {
-                // Handle the remove friend account modal submission
-                try {
-                    handleRemoveFriendAccountModal(event);
-                } catch (Exception e) {
-                    throw new RuntimeException(e);
-                }
-                break;
-            }
             case "update-password": {
                 // Handle the update password modal submission
                 try {
@@ -256,50 +267,6 @@ public class commandHandler extends ListenerAdapter {
                 break;
             }
         }
-    }
-    
-    private static void handleAddFriendAccountModal(ModalInteractionEvent event) {
-        String username = event.getValue("username").getAsString();
-        
-        int initUses = 0; // Default max uses of 0
-        long roleId = getRoleForUserInvite(event.getUser().getIdLong());
-        
-        if (roleId == 1532818126947745883L) { // T4 sub
-            initUses = 6; // Limit to 6 use for T4 subs
-            LOGGER.log("User %s is a T4 sub, setting initial uses to %d", event.getUser().getAsTag(), initUses);
-        } else if (roleId == 1532818056059814199L) { // T3 sub
-            initUses = 2; // Limit to 2 uses for T3 subs
-            LOGGER.log("User %s is a T3 sub, setting initial uses to %d", event.getUser().getAsTag(), initUses);
-        }
-        
-        int finalInitUses = initUses;
-        event.getGuild().getDefaultChannel().asTextChannel().createInvite()
-                .setMaxUses(initUses)
-                .setMaxAge(event.getValue("max_age") != null ? Integer.parseInt(event.getValue("max_age").getAsString()) : 3600)
-                .setTemporary(false)
-                .setUnique(true)
-                .queue(invite -> {
-                    String inviteLink = invite.getUrl();
-                    event.reply(String.format("Invite your friend(s) with the following link: %s", inviteLink)).setEphemeral(true).queue();
-                    new InviteRoleTracker().registerConnectedInvite(invite.getCode(), finalInitUses, roleId);
-                });
-    }
-    
-    private static void handleRemoveFriendAccountModal(ModalInteractionEvent event) throws Exception {
-        String username = event.getValue("username").getAsString();
-        LdapManager.deleteLdapUser(username);
-        Member member = event.getGuild().getMemberByTag(username);
-        if (member != null) {
-            Guild guild = event.getGuild();
-            guild.getMember(member).kick().reason("Friend account removed by " + event.getUser().getAsTag()).queue();
-            User user = member.getUser();
-            user.openPrivateChannel().queue(
-                    privateChannel -> {
-                              privateChannel.sendMessage(String.format("Your JellyFin account has been removed by: %s\n You will no longer be able to sign in.\nTo regain access you will either need to purchase an account, or be invited again.\nTo purchase an account, you may do so here: https://buymeacoffee.com/prism182/membership\nAll levels will have access to the server.", event.getUser().getAsTag())).queue();
-                    }
-            );
-        }
-        event.reply("Friend account '" + username + "' has been removed.").setEphemeral(true).queue();
     }
     
     private static void handleUpdatePasswordModal(ModalInteractionEvent event) throws Exception {

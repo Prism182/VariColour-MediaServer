@@ -4,9 +4,6 @@ plugins {
     id("io.freefair.lombok") version "8.12.2"
 }
 
-group = "com.prism"
-version = "1.0.0-Alpha-Release"
-
 val jdaVersion = "5.2.2"
 
 
@@ -38,8 +35,11 @@ application {
     mainClass.set("com.prism.Main")
 }
 
+group = "com.prism"
+version = "1.0.0"
+
 tasks.named<com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar>("shadowJar") {
     archiveBaseName.set("VariColour-MediaServer")
-    archiveClassifier.set("Alpha-Release")
-    archiveVersion.set("") // Keeps the version out of the final filename string
+    archiveClassifier.set("Release")
+    archiveVersion.set(version.toString()) // Keeps the version out of the final filename string
 }
