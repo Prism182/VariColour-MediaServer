@@ -1,10 +1,13 @@
 package com.prism.commands;
 
+import com.prism.LdapConnection.LdapManager;
 import com.prism.Utils.InviteRoleTracker;
 import com.prism.Utils.StandardLogger;
 import com.prism.VariColour;
 import com.prism.config.depthsConfig;
 import lombok.val;
+import net.dv8tion.jda.api.entities.Guild;
+import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.User;
 import net.dv8tion.jda.api.entities.UserSnowflake;
 import net.dv8tion.jda.api.events.interaction.ModalInteractionEvent;
@@ -56,18 +59,16 @@ public class commandHandler extends ListenerAdapter {
                 Commands.slash("listfriendaccounts", "List all friend accounts on the media server.")
                         .setDefaultPermissions(DefaultMemberPermissions.DISABLED),
                 
+                Commands.slash("updatePassword", "Update your password for the media server.")
+                        .setDefaultPermissions(DefaultMemberPermissions.DISABLED),
+                
                 Commands.slash("create-ticket", "Create a support ticket.")
+                
         ).queue();
     }
     
     @Override
     public void onSlashCommandInteraction(SlashCommandInteractionEvent event) {
-        if (event.getChannel() != depthsConfig.INSTANCE.getObservatory()) {
-            LOGGER.log("Slash command received from an unknown channel: %s", event.getChannel().getName());
-            event.reply("This command can only be used in the observatory channel.").setEphemeral(true).queue();
-            return;
-        }
-        
         switch (event.getName()) {
             case "ping": {
                 ping(event);
@@ -95,6 +96,10 @@ public class commandHandler extends ListenerAdapter {
             }
             case "listfriendaccounts": {
                 listfriendaccounts(event);
+                break;
+            }
+            case "updatePassword": {
+                updatePassword(event);
                 break;
             }
             case "create-ticket": {
@@ -127,7 +132,7 @@ public class commandHandler extends ListenerAdapter {
     }
     
     private static void help(SlashCommandInteraction event) {
-        event.reply("Commands: ping, uptime, info, help, addfriendaccount, removefriendaccount, listfriendaccounts, create-ticket").queue();
+        event.reply(String.format("Commands:\n\"/ping\"\nThis command will ping the bot and reply with a delay,\n\n\"/uptime\"\nThis command will show you the uptime counter of the bot.,\n\n\"/info\"\nThis command will show you information about how to find the media server, and how to log on.\n\n\"/help\"\nThis command will show this message.\n\n\"/addfriendaccount\"\nRestricted to t3 subs and above.\nThis command will allow you to send and invite to your friend(s) (2 for tier 3, 6 for tier 4).\nWhen they accept they will be granted membership automatically.\nYou can later revoke this membership.\n\n\"/removefriendaccount\"\nRestricted to t3 subs and above.\nThis command allows you to revoke the membership of one of your friends who you have previously invited.\nThey will be notified of this.\n\n\"/listfriendaccounts\"\nThis command allows you to list all the friend accounts you have invited (current wip).\n\n\"create-ticket\"\nThis command can only be used in the help-channel,\n It allows you to create a ticket for moderators to help you.")).setEphemeral(true).queue();
     }
     
     private static void addfriendaccount(SlashCommandInteractionEvent event) {
@@ -145,17 +150,17 @@ public class commandHandler extends ListenerAdapter {
                 .setRequired(false)
                 .build();
         
-        TextInput maxUseInput = TextInput.create("max_uses", "Max Uses", TextInputStyle.SHORT)
-                .setPlaceholder("Enter the maximum number of uses for the invite (default: 1, over amount will default to your max")
-                .setMinLength(1)
-                .setMaxLength(5)
-                .setRequired(false)
-                .build();
+//        TextInput maxUseInput = TextInput.create("max_uses", "Max Uses", TextInputStyle.SHORT)
+//                .setPlaceholder("Enter the maximum number of uses for the invite (default: 1, over amount will default to your max")
+//                .setMinLength(1)
+//                .setMaxLength(5)
+//                .setRequired(false)
+//                .build();
         
         Modal modal = Modal.create("addfriendaccount", "Add Friend Account")
                 .addActionRow(usernameInput)
                 .addActionRow(maxAgeInput)
-                .addActionRow(maxUseInput)
+//                .addActionRow(maxUseInput)
                 .build();
         
         event.replyModal(modal).queue();
@@ -178,6 +183,21 @@ public class commandHandler extends ListenerAdapter {
     
     private static void listfriendaccounts(SlashCommandInteractionEvent event) {
         event.reply("This command is not yet implemented.").queue();
+    }
+    
+    private static void updatePassword(SlashCommandInteractionEvent event) {
+          TextInput passwordInput = TextInput.create("new_password", "New Password", TextInputStyle.SHORT)
+                    .setPlaceholder("Enter your new password")
+                    .setMinLength(6)
+                    .setMaxLength(32)
+                    .setRequired(true)
+                    .build();
+          
+          Modal modal = Modal.create("update-password", "Update Password")
+                    .addActionRow(passwordInput)
+                    .build();
+          
+          event.replyModal(modal).queue();
     }
     
     private static void createTicket(SlashCommandInteractionEvent event) {
@@ -214,7 +234,20 @@ public class commandHandler extends ListenerAdapter {
             }
             case "removefriendaccount": {
                 // Handle the remove friend account modal submission
-                handleRemoveFriendAccountModal(event);
+                try {
+                    handleRemoveFriendAccountModal(event);
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
+                break;
+            }
+            case "update-password": {
+                // Handle the update password modal submission
+                try {
+                    handleUpdatePasswordModal(event);
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
                 break;
             }
             case "create-ticket": {
@@ -228,8 +261,16 @@ public class commandHandler extends ListenerAdapter {
     private static void handleAddFriendAccountModal(ModalInteractionEvent event) {
         String username = event.getValue("username").getAsString();
         
-        int initUses = event.getValue("max_uses") != null ? Integer.parseInt(event.getValue("max_uses").getAsString()) : 1; // Default max uses of 1
+        int initUses = 0; // Default max uses of 0
         long roleId = getRoleForUserInvite(event.getUser().getIdLong());
+        
+        if (roleId == 1532818126947745883L) { // T4 sub
+            initUses = 6; // Limit to 6 use for T4 subs
+            LOGGER.log("User %s is a T4 sub, setting initial uses to %d", event.getUser().getAsTag(), initUses);
+        } else if (roleId == 1532818056059814199L) { // T3 sub
+            initUses = 2; // Limit to 2 uses for T3 subs
+            LOGGER.log("User %s is a T3 sub, setting initial uses to %d", event.getUser().getAsTag(), initUses);
+        }
         
         int finalInitUses = initUses;
         event.getGuild().getDefaultChannel().asTextChannel().createInvite()
@@ -244,27 +285,46 @@ public class commandHandler extends ListenerAdapter {
                 });
     }
     
-    private static void handleRemoveFriendAccountModal(ModalInteractionEvent event) {
+    private static void handleRemoveFriendAccountModal(ModalInteractionEvent event) throws Exception {
         String username = event.getValue("username").getAsString();
-        // Add logic to remove the friend's account using the provided username
+        LdapManager.deleteLdapUser(username);
+        Member member = event.getGuild().getMemberByTag(username);
+        if (member != null) {
+            Guild guild = event.getGuild();
+            guild.getMember(member).kick().reason("Friend account removed by " + event.getUser().getAsTag()).queue();
+            User user = member.getUser();
+            user.openPrivateChannel().queue(
+                    privateChannel -> {
+                              privateChannel.sendMessage(String.format("Your JellyFin account has been removed by: %s\n You will no longer be able to sign in.\nTo regain access you will either need to purchase an account, or be invited again.\nTo purchase an account, you may do so here: https://buymeacoffee.com/prism182/membership\nAll levels will have access to the server.", event.getUser().getAsTag())).queue();
+                    }
+            );
+        }
         event.reply("Friend account '" + username + "' has been removed.").setEphemeral(true).queue();
+    }
+    
+    private static void handleUpdatePasswordModal(ModalInteractionEvent event) throws Exception {
+          String newPassword = event.getValue("new_password").getAsString();
+          String username = event.getUser().getName();
+          LdapManager.updateLdapPassword(username, newPassword);
+          event.reply("Your password has been updated successfully.").setEphemeral(true).queue();
     }
     
     private static void handleCreateTicketModal(ModalInteractionEvent event) {
         String subject = event.getValue("subject").getAsString();
         String description = event.getValue("description").getAsString();
-        // Add logic to create a support ticket with the provided subject and description
+        depthsConfig.INSTANCE.getTicketsCategory().createTextChannel(subject)
+                .addPermissionOverride(event.getGuild().getPublicRole(), null, null) // Deny @everyone
+                .addPermissionOverride(event.getMember(), null, null) // Allow the ticket creator
+                .queue(ticketChannel -> {
+                    ticketChannel.sendMessage(String.format("Ticket created by %s\n\n**Description:**\n%s", event.getUser().getAsTag(), description)).queue();
+                    ticketChannel.sendMessage("One member of support staff will be with you shortly.\nPlease state any relevant information you could not put/fit in the description box whilst you wait.\n\nYou will be pinged by the staff member helping you.").queue();
+                });
         event.reply("Support ticket created successfully.").setEphemeral(true).queue();
     }
     
     private static long getRoleForUserInvite(long userId) {
-        LOGGER.debug(String.format("Getting role for user ID: %d", userId));
-        LOGGER.debug("------------------------------------------------------------------------");
-        
         AtomicInteger val = new AtomicInteger();
         val.set(0); // Default max uses for other users
-        
-//        User user = (User) User.fromId(userId);
         
         depthsConfig.INSTANCE.getMembers().forEach(member -> {
             LOGGER.debug(String.format("Checking member: %s, UserID=%s", member.getUser().getName(), member.getUser().getIdLong()));

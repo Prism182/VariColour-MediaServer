@@ -153,10 +153,10 @@ public class LdapManager {
             
             // Push change to LDAP server
             ctx.modifyAttributes(userDn, mods);
-            System.out.println("Successfully updated password in LDAP for user: " + username);
+            LOGGER.log("Successfully updated password in LDAP for user: " + username);
             
         } catch (javax.naming.NameNotFoundException e) {
-            System.out.println("Error: Cannot change password. User " + username + " does not exist.");
+            LOGGER.error("Error: Cannot change password. User " + username + " does not exist.");
             throw e;
         } finally {
             ctx.close();
@@ -176,14 +176,12 @@ public class LdapManager {
         try {
             // Delete the user object directly
             ctx.destroySubcontext(userDn);
-            System.out.println("Successfully removed LDAP user context: " + username);
+            LOGGER.log("Successfully removed LDAP user context: " + username);
         } catch (javax.naming.NameNotFoundException e) {
-            System.out.println("Error: User " + username + " did not exist in the database.");
+            LOGGER.error("Error: User " + username + " did not exist in the database.");
             throw e;
         } finally {
             ctx.close();
         }
     }
-    
-    
 }

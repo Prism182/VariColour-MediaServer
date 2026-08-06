@@ -5,9 +5,10 @@ plugins {
 }
 
 group = "com.prism"
-version = "1.0-SNAPSHOT"
+version = "1.0.0-Alpha-Release"
 
 val jdaVersion = "5.2.2"
+
 
 repositories {
     mavenCentral()
@@ -31,4 +32,14 @@ tasks.withType<JavaCompile> {
     // Set this to the version of java you want to use,
     // the minimum required for JDA is 1.8
     sourceCompatibility = "1.8"
+}
+
+application {
+    mainClass.set("com.prism.Main")
+}
+
+tasks.named<com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar>("shadowJar") {
+    archiveBaseName.set("VariColour-MediaServer")
+    archiveClassifier.set("Alpha-Release")
+    archiveVersion.set("") // Keeps the version out of the final filename string
 }

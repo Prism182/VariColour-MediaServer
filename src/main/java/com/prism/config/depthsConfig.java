@@ -8,6 +8,7 @@ import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.Role;
 import net.dv8tion.jda.api.entities.User;
+import net.dv8tion.jda.api.entities.channel.concrete.Category;
 import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
 
 import java.util.List;
@@ -33,6 +34,9 @@ public class depthsConfig {
     private TextChannel observatory;
     @Getter
     private TextChannel botTesting;
+    
+    @Getter
+    private Category ticketsCategory;
     
     private String webhookUrl;
     
@@ -64,6 +68,8 @@ public class depthsConfig {
         
         this.observatory = guild.getTextChannelById("1532817135527657604");
         this.botTesting = guild.getTextChannelById("1534897126545297539");
+        
+        this.ticketsCategory = guild.getCategoryById("1532819460031909928");
         
         this.members = this.guild.getMembers();
         
