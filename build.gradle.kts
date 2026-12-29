@@ -1,6 +1,6 @@
 plugins {
     application
-    id("com.gradleup.shadow") version "8.3.1"
+    id("com.gradleup.shadow") version "8.3.5"
     id("io.freefair.lombok") version "8.12.2"
 }
 
@@ -36,7 +36,7 @@ application {
 }
 
 group = "com.prism"
-version = "1.0.0"
+version = "1.2.0"
 
 tasks.named<com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar>("shadowJar") {
     archiveBaseName.set("VariColour-MediaServer")
