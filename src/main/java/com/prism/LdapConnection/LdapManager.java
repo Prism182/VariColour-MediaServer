@@ -21,7 +21,7 @@ public class LdapManager {
     static Dotenv dotenv = Dotenv.configure().load();
     static String adminPass = dotenv.get("LDAP_ADMIN_PASSWORD");
     
-    private static final String LDAP_URL = "openldap:389";
+    private static final String LDAP_URL = "ldap://openldap:389";
     private static final String ADMIN_DN = "cn=admin,dc=ldap,dc=prism182,dc=com";
     private static final String ADMIN_PW = adminPass;
     private static final String BASE_DN = "ou=people,dc=ldap,dc=prism182,dc=com";
