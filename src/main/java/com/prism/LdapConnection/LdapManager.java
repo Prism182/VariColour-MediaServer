@@ -8,6 +8,7 @@ import javax.naming.Context;
 import javax.naming.NamingEnumeration;
 import javax.naming.NamingException;
 import javax.naming.directory.*;
+import javax.naming.ldap.LdapName;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
@@ -20,7 +21,7 @@ public class LdapManager {
     static Dotenv dotenv = Dotenv.configure().load();
     static String adminPass = dotenv.get("LDAP_ADMIN_PASSWORD");
     
-    private static final String LDAP_URL = "ldap://127.0.0.1:389";
+    private static final String LDAP_URL = "openldap:389";
     private static final String ADMIN_DN = "cn=admin,dc=ldap,dc=prism182,dc=com";
     private static final String ADMIN_PW = adminPass;
     private static final String BASE_DN = "ou=people,dc=ldap,dc=prism182,dc=com";
@@ -137,8 +138,10 @@ public class LdapManager {
     public static void updateLdapPassword(String username, String newRawPassword) throws Exception {
         InitialDirContext ctx = new InitialDirContext(getLdapEnv());
         
+        String sanitizedUsername = username.replace(".", "_").split("#")[0]; // Remove any suffix after '#'
+        
         // Identify the exact user path
-        String userDn = "cn=" + username + "," + BASE_DN;
+        String userDn = "uid=" + sanitizedUsername + "," + BASE_DN;
         
         try {
             // Hash the new ppassword into SSHA format
@@ -153,10 +156,10 @@ public class LdapManager {
             
             // Push change to LDAP server
             ctx.modifyAttributes(userDn, mods);
-            LOGGER.log("Successfully updated password in LDAP for user: " + username);
+            LOGGER.log("Successfully updated password in LDAP for user: " + sanitizedUsername);
             
         } catch (javax.naming.NameNotFoundException e) {
-            LOGGER.error("Error: Cannot change password. User " + username + " does not exist.");
+            LOGGER.error("Error: Cannot change password. User " + sanitizedUsername + " does not exist.");
             throw e;
         } finally {
             ctx.close();
@@ -170,15 +173,18 @@ public class LdapManager {
     public static void deleteLdapUser(String username) throws Exception {
         InitialDirContext ctx = new InitialDirContext(getLdapEnv());
         
+        
+        String sanitizedUsername = username.replace(".", "_").split("#")[0]; // Remove any suffix after '#'
+        
         // Construct the absolute string pointing to the user
-        String userDn = "cn=" + username + "," + BASE_DN;
+        LdapName userDn = new LdapName("cn=" + sanitizedUsername + "," + BASE_DN);
         
         try {
             // Delete the user object directly
             ctx.destroySubcontext(userDn);
-            LOGGER.log("Successfully removed LDAP user context: " + username);
+            LOGGER.log("Successfully removed LDAP user context: " + sanitizedUsername);
         } catch (javax.naming.NameNotFoundException e) {
-            LOGGER.error("Error: User " + username + " did not exist in the database.");
+            LOGGER.error("Error: User " + sanitizedUsername + " did not exist in the database.");
             throw e;
         } finally {
             ctx.close();
