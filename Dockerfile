@@ -16,6 +16,6 @@ RUN cp $(ls /build/build/libs/*-all.jar 2>/dev/null || ls /build/build/libs/*.ja
 # Stage 2: Runtime image
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
-COPY --from=build /build/app.jar app.jar
+COPY --from=build /build/build/libs/VariColour-MediaServer-*-Release.jar app.jar
 
 ENTRYPOINT ["java", "-jar", "app.jar"]

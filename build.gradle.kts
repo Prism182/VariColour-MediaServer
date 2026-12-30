@@ -1,4 +1,5 @@
 plugins {
+    java
     application
     id("com.gradleup.shadow") version "8.3.5"
     id("io.freefair.lombok") version "8.12.2"
